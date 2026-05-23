@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Archivo Revolucionario - Archive</title>
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    html { scroll-behavior: smooth; }
+    .history-toggle-wrap {
+      position: relative;
+      z-index: 20;
+      text-align: center;
+      margin-top: 20px;
+      margin-bottom: 10px;
+    }
+    #historyToggleBtn {
+      position: relative;
+      z-index: 21;
+    }
+  </style>
+</head>
+<body>
+  <div class="watermark-bg"></div>
+
+  <header class="main-header">
+    <div class="logo-container">
+      <img src="./Gebara.png" alt="Che Guevara Logo" class="site-logo">
+      <div>
+        <h1>Archivo Revolucionario</h1>
+        <span style="font-size: 0.8rem; color: #ccc; letter-spacing: 2px;">archive index</span>
+      </div>
+    </div>
+    <nav>
+      <a href="./index.html" class="active">home</a>
+      <a href="#historylists">archive</a>
+      <a href="./activists.html">activists</a>
+      <a href="./post.html">post</a>
+      <a href="./index2.html">map & news</a>
+      <a href="#comment-forum">comments</a>
+      <a href="./AR.html">AR</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div class="hero-section">
+      <h2>Freedom, Equality and Responsibility</h2>
+      <p>Historical archive, global updates, and community discussion in one place.</p>
+    </div>
+
+    <div id="historylists" class="section-header">
+      <h2 style="border-left: 5px solid var(--accent); padding-left: 15px;">archive</h2>
+    </div>
+    <div id="historyList" class="card-grid"></div>
+    <div class="history-toggle-wrap">
+      <button id="historyToggleBtn" class="btn-primary" onclick="toggleHistoryView()">すべて見る</button>
+    </div>
+
+    <div class="section-header" style="margin-top: 50px;">
+      <h2 style="border-left: 5px solid var(--accent); padding-left: 15px;">latest feed</h2>
+    </div>
+    <div id="feed-container" class="card-grid"></div>
+
+    <div id="comment-forum" class="section-header" style="margin-top: 50px;">
+      <h2 style="border-left: 5px solid var(--accent); padding-left: 15px;">comment forum</h2>
+    </div>
+    <div class="card" style="margin-bottom: 20px;">
+      <input
+        type="text"
+        id="author"
+        placeholder="name (optional)"
+        style="width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 12px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.4); color: var(--text-main);"
+      >
+      <textarea
+        id="commentText"
+        rows="3"
+        placeholder="write your comment"
+        style="width: 100%; box-sizing: border-box; margin-bottom: 10px; padding: 12px; border: 1px solid var(--border-color); background: rgba(0,0,0,0.4); color: var(--text-main);"
+      ></textarea>
+      <button class="btn-primary" onclick="postComment()">Post Comment</button>
+    </div>
+    <div id="comments-container"></div>
+  </main>
+
+  <script src="script.js"></script>
+  <script>
+    const FALLBACK_HISTORY = [
+      {
+        id: 1,
+        title: "Archive Entry",
+        name: "Editorial Team",
+        country: "Global",
+        image: "https://images.unsplash.com/photo-1582234372722-50d7ccc30ebd?auto=format&fit=crop&w=600&q=80",
+        description: "Historical and political timeline entry."
+      }
+    ];
+    const LOCAL_COMMENTS_KEY = "localComments";
+    const INITIAL_HISTORY_VISIBLE = 6;
+    let historyExpanded = false;
+
+    function escapeHtml(value) {
+      return String(value || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function getHistoryData() {
+      try {
+        const data = JSON.parse(localStorage.getItem("historyData"));
+        return Array.isArray(data) && data.length > 0 ? data : FALLBACK_HISTORY;
+      } catch {
+        return FALLBACK_HISTORY;
+      }
+    }
+
+    function showHistory() {
+      const list = document.getElementById("historyList");
+      const toggleBtn = document.getElementById("historyToggleBtn");
+      if (!list) return;
+
+      const historyData = getHistoryData().slice().reverse();
+      const visibleData = historyExpanded ? historyData : historyData.slice(0, INITIAL_HISTORY_VISIBLE);
+      list.innerHTML = "";
+
+      visibleData.forEach((item) => {
+        const image = item.image || FALLBACK_HISTORY[0].image;
+        const div = document.createElement("div");
+        div.className = "card";
+        div.innerHTML = `
+          <img src="${escapeHtml(image)}" alt="${escapeHtml(item.name)}" class="card-img">
+          <div style="font-size: 0.85rem; color: var(--accent); margin-bottom: 5px; font-weight: bold;">${escapeHtml(item.country || "Unknown")}</div>
+          <h2>${escapeHtml(item.title || "Untitled")}</h2>
+          <p style="font-size: 0.9rem; color: var(--text-muted);">Name: <strong>${escapeHtml(item.name || "Anonymous")}</strong></p>
+          <p>${escapeHtml(item.description || "")}</p>
+        `;
+        list.appendChild(div);
+      });
+
+      if (toggleBtn) {
+        const hasMore = historyData.length > INITIAL_HISTORY_VISIBLE;
+        toggleBtn.style.display = hasMore ? "inline-block" : "none";
+        toggleBtn.textContent = historyExpanded ? "閉じる" : "すべて見る";
+      }
+    }
+
+    function toggleHistoryView() {
+      historyExpanded = !historyExpanded;
+      showHistory();
+    }
+
+    async function loadFeeds() {
+      const container = document.getElementById("feed-container");
+      if (!container) return;
+
+      try {
+        const res = await fetch("/api/feeds");
+        if (!res.ok) throw new Error("feed request failed");
+        const feeds = await res.json();
+
+        container.innerHTML = "";
+        feeds.forEach((item) => {
+          const div = document.createElement("div");
+          div.className = "card";
+          div.innerHTML = `
+            <h2 style="font-size:1.2rem;">
+              <a href="${escapeHtml(item.link || "#")}" target="_blank" rel="noopener noreferrer" style="color: var(--accent); text-decoration: none;">
+                ${escapeHtml(item.title || "Untitled")}
+              </a>
+            </h2>
+            <p style="font-size: 0.85rem; color: var(--text-muted);">
+              ${escapeHtml(item.creator || "Unknown")} |
+              ${escapeHtml(item.pubDate ? new Date(item.pubDate).toLocaleString("ja-JP") : "")}
+            </p>
+          `;
+          container.appendChild(div);
+        });
+      } catch {
+        container.innerHTML = '<div class="card"><p style="color:#ff7a7a;">Failed to load feed.</p></div>';
+      }
+    }
+
+    function getLocalComments() {
+      try {
+        const data = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY));
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveLocalComment(comment) {
+      const comments = getLocalComments();
+      comments.push(comment);
+      localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(comments));
+    }
+
+    async function getComments() {
+      try {
+        const res = await fetch("/api/comments");
+        if (!res.ok) throw new Error("comment request failed");
+        return await res.json();
+      } catch {
+        return getLocalComments();
+      }
+    }
+
+    async function loadComments() {
+      const container = document.getElementById("comments-container");
+      if (!container) return;
+
+      try {
+        const comments = await getComments();
+
+        container.innerHTML = "";
+        comments.slice().reverse().forEach((c) => {
+          const div = document.createElement("div");
+          div.className = "card";
+          div.style.marginBottom = "15px";
+          div.innerHTML = `
+            <p style="font-size:0.85rem; color: var(--text-muted); margin:0 0 10px 0;">
+              <strong>${escapeHtml(c.author || "Anonymous")}</strong> - ${escapeHtml(c.timestamp || "")}
+            </p>
+            <p style="margin:0;">${escapeHtml(c.text || "")}</p>
+          `;
+          container.appendChild(div);
+        });
+      } catch {
+        container.innerHTML = '<div class="card"><p style="color:#ff7a7a;">Failed to load comments.</p></div>';
+      }
+    }
+
+    async function postComment() {
+      const authorEl = document.getElementById("author");
+      const textEl = document.getElementById("commentText");
+      if (!authorEl || !textEl) return;
+
+      const text = textEl.value.trim();
+      const author = authorEl.value.trim();
+
+      if (!text) {
+        alert("Please enter a comment.");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/comments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, author })
+        });
+
+        if (!res.ok) throw new Error("post failed");
+        textEl.value = "";
+        await loadComments();
+      } catch {
+        const localComment = {
+          author: author || "Anonymous",
+          text,
+          timestamp: new Date().toLocaleString("ja-JP")
+        };
+        saveLocalComment(localComment);
+        textEl.value = "";
+        await loadComments();
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      showHistory();
+      loadFeeds();
+      loadComments();
+    });
+  </script>
+</body>
+</html>
