@@ -3,35 +3,117 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AR 冷蔵庫サイズ確認</title>
-    <script src="https://aframe.io/releases/1.3.0/aframe.min.js"></script>
-    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+    <title>マーカーレスAR 冷蔵庫サイズ確認</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; font-family: sans-serif; }
+      #start-ar { position: fixed; z-index: 2; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 14px 20px; font-size: 16px; }
+      #message { position: fixed; z-index: 2; top: 12px; left: 12px; right: 12px; color: white; text-align: center; text-shadow: 0 1px 4px #000; }
+    </style>
   </head>
+  <body>
+    <div id="message">床などの平らな面にカメラを向けて、画面をタップしてください。</div>
+    <button id="start-ar">ARを開始</button>
 
-  <body style="margin: 0; overflow: hidden;">
-    <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;">
-      <!-- Hiroマーカーの一辺を10cmとして換算した寸法。マーカー自体も10cmで印刷してください。 -->
-      <a-marker preset="hiro">
-        <!-- 冷蔵庫本体：実寸 50cm × 55cm × 120cm -->
-        <a-box
-          width="5"
-          height="12"
-          depth="5.5"
-          position="0 6 0"
-          material="color: #f5f5f5; roughness: 0.4; metalness: 0">
-        </a-box>
+    <script type="module">
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-        <!-- 扉を開けたときの可動域：奥行き方向に45cm、半透明の赤で表示 -->
-        <a-box
-          width="5"
-          height="12"
-          depth="4.5"
-          position="0 6 5"
-          material="color: #ff4444; opacity: 0.25; transparent: true; side: double; depthWrite: false">
-        </a-box>
-      </a-marker>
+      const button = document.querySelector('#start-ar');
+      const message = document.querySelector('#message');
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera();
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(window.devicePixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.xr.enabled = true;
+      document.body.appendChild(renderer.domElement);
 
-      <a-entity camera></a-entity>
-    </a-scene>
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2));
+      const light = new THREE.DirectionalLight(0xffffff, 2);
+      light.position.set(1, 3, 2);
+      scene.add(light);
+
+      // 床面の検出位置を示すリング
+      const reticle = new THREE.Mesh(
+        new THREE.RingGeometry(0.08, 0.11, 32).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x22dd88 })
+      );
+      reticle.matrixAutoUpdate = false;
+      reticle.visible = false;
+      scene.add(reticle);
+
+      function makeFridge() {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.50, 1.20, 0.55),
+          new THREE.MeshStandardMaterial({ color: 0xf5f5f5, roughness: 0.4 })
+        );
+        body.position.y = 0.60;
+        group.add(body);
+
+        const swing = new THREE.Mesh(
+          new THREE.BoxGeometry(0.50, 1.20, 0.45),
+          new THREE.MeshBasicMaterial({ color: 0xff4444, transparent: true, opacity: 0.25, depthWrite: false })
+        );
+        swing.position.set(0, 0.60, 0.50);
+        group.add(swing);
+        return group;
+      }
+
+      let hitTestSource = null;
+      let localSpace = null;
+      let placedFridge = null;
+
+      button.addEventListener('click', async () => {
+        if (!navigator.xr) {
+          message.textContent = 'このブラウザーはWebXRに対応していません。対応するAndroid端末のChromeとHTTPS接続で開いてください。';
+          return;
+        }
+        try {
+          const session = await navigator.xr.requestSession('immersive-ar', {
+            requiredFeatures: ['hit-test'],
+            optionalFeatures: ['dom-overlay'],
+            domOverlay: { root: document.body }
+          });
+          session.addEventListener('end', () => {
+            button.hidden = false;
+            message.textContent = '床などの平らな面にカメラを向けて、画面をタップしてください。';
+            reticle.visible = false;
+          });
+          await renderer.xr.setSession(session);
+          localSpace = await session.requestReferenceSpace('local');
+          const viewerSpace = await session.requestReferenceSpace('viewer');
+          hitTestSource = await session.requestHitTestSource({ space: viewerSpace });
+          session.addEventListener('select', () => {
+            if (!reticle.visible) return;
+            if (placedFridge) scene.remove(placedFridge);
+            placedFridge = makeFridge();
+            placedFridge.matrix.fromArray(reticle.matrix.elements);
+            placedFridge.matrix.decompose(placedFridge.position, placedFridge.quaternion, placedFridge.scale);
+            scene.add(placedFridge);
+          });
+          button.hidden = true;
+          message.textContent = '床などの平らな面を探しています。置きたい場所をタップしてください。';
+
+          renderer.setAnimationLoop((time, frame) => {
+            if (frame && hitTestSource) {
+              const hit = frame.getHitTestResults(hitTestSource)[0];
+              if (hit) {
+                const pose = hit.getPose(localSpace);
+                reticle.visible = true;
+                reticle.matrix.fromArray(pose.transform.matrix);
+              } else {
+                reticle.visible = false;
+              }
+            }
+            renderer.render(scene, camera);
+          });
+        } catch (error) {
+          message.textContent = 'ARを開始できませんでした。HTTPS接続と、WebXR対応端末をご確認ください。';
+          console.error(error);
+        }
+      });
+
+      window.addEventListener('resize', () => renderer.setSize(window.innerWidth, window.innerHeight));
+    </script>
   </body>
 </html>
