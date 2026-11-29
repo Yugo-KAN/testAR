@@ -65,10 +65,15 @@
 
       button.addEventListener('click', async () => {
         if (!navigator.xr) {
-          message.textContent = 'このブラウザーはWebXRに対応していません。対応するAndroid端末のChromeとHTTPS接続で開いてください。';
+          message.textContent = 'このブラウザーではWebXRを利用できません。ARCore対応Android端末のChromeでHTTPS接続から開いてください。';
           return;
         }
         try {
+          const supported = await navigator.xr.isSessionSupported('immersive-ar');
+          if (!supported) {
+            message.textContent = 'このブラウザーは immersive-ar に対応していません。ARCore対応Android端末のChromeで開き、「Google Play 開発者サービス（AR）」が有効か確認してください。';
+            return;
+          }
           const session = await navigator.xr.requestSession('immersive-ar', {
             requiredFeatures: ['hit-test'],
             optionalFeatures: ['dom-overlay'],
@@ -108,7 +113,7 @@
             renderer.render(scene, camera);
           });
         } catch (error) {
-          message.textContent = 'ARを開始できませんでした。HTTPS接続と、WebXR対応端末をご確認ください。';
+          message.textContent = `AR開始失敗: ${error.name || 'Error'} — ${error.message || '詳細なし'}`;
           console.error(error);
         }
       });
